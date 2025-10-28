@@ -1,0 +1,1230 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Customer Support Operations Helper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* Tailwind's gray-50 */
+        }
+        .tab-button.active {
+            border-color: #4f46e5;
+            color: #4f46e5;
+            background-color: #eef2ff;
+        }
+        .audit-tab-button.active {
+            border-color: #4f46e5;
+            color: #4f46e5;
+            background-color: #eef2ff;
+        }
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://aistudiocdn.com/react@^19.2.0",
+            "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+            "react/": "https://aistudiocdn.com/react@^19.2.0/",
+            "chart.js": "https://aistudiocdn.com/chart.js@^4.5.1"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="root"></div>
+
+
+    <script type="module">
+        import React, { useState, useCallback, useRef, useEffect, ChangeEvent, Fragment } from 'react';
+        import ReactDOM from 'react-dom/client';
+        import { Chart, BarController, BarElement, CategoryScale, LinearScale, Title, Tooltip, Legend } from 'chart.js';
+
+
+        // --- Mocked Types and Service Imports (for single file) ---
+        // Types from ../types
+        const Tab = { Analysis: 'analysis', Delivery: 'delivery', Audit: 'audit', Menu: 'menu', Extraction: 'extraction', Log: 'log' };
+        const AuditType = { PostLive: 'post-live', Cancellation: 'cancellation', GmbBulk: 'gmb-bulk' };
+
+
+        // Mocked Service Functions (Actual Gemini API calls are not runnable here)
+        const analyzeStorePresence = async (websiteUrl, gmbUrl, facebookUrl) => {
+            console.log("MOCK: Running Store Analysis for:", websiteUrl);
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            return {
+                keyFindings: `Website: Delivery information is missing, and the CTA button is broken.\nGMB: Recent reviews show a recurring theme of 'slow service' and 'wrong orders'.\nFacebook: Last post was 4 months ago (no marketing activity).`,
+                qualitativeAssessment: `Sentiment is generally NEGATIVE due to service speed. (ความรู้สึกโดยรวมเป็นลบเนื่องจากความเร็วในการบริการ)`,
+                emailDraft: `เรียน เจ้าของร้าน,\nจากการวิเคราะห์สถานะออนไลน์ (Website, GMB, Facebook) เราพบข้อสังเกตที่สามารถปรับปรุงได้...\n\n- **เว็บไซต์:** ข้อมูลการจัดส่งไม่ชัดเจน\n- **รีวิว (GMB):** ลูกค้าบ่นเรื่องความล่าช้า...\n\nกรุณาติดต่อทีมงานของเราเพื่อแก้ไขปัญหาเหล่านี้โดยเร็วที่สุด`
+            };
+        };
+
+
+        const performAudit = async (auditType, auditData) => {
+            console.log("MOCK: Running Audit for:", auditType, auditData);
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            if (auditType === AuditType.PostLive) {
+                return [
+                    { status: 'PASS', title: 'Website LFY Affiliation', detail: 'Found "Powered by Local For You" text.' },
+                    { status: 'FAIL', title: 'GMB Link is LFY-affiliated', detail: 'GMB link redirects to a non-LFY website.' },
+                    { status: 'WARN', title: 'Tax Configuration', detail: 'Tax is configured as INCLUDE when it should be EXCLUDE (Based on otherData).' },
+                    { status: 'PASS', title: 'Facebook Action Button', detail: 'Action button links correctly to the LFY-affiliated website.' },
+                ];
+            }
+            if (auditType === AuditType.Cancellation) {
+                 return [
+                    { status: 'PASS', title: 'Website Deactivation', detail: 'LFY affiliation text is no longer present on the website.' },
+                    { status: 'FAIL', title: 'GMB Link removed/redirected', detail: 'GMB link still directs to the old LFY system.' },
+                    { status: 'SUSPICIOUS', title: 'Website Provider Check', detail: 'The website is inaccessible (404), which is SUSPICIOUS. Requires manual check.' },
+                ];
+            }
+            return [];
+        };
+
+
+        const generateRcaSummary = async (failures) => {
+            console.log("MOCK: Generating RCA for:", failures);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            return "สรุป RCA: สาเหตุหลักคือการยกเลิกระบบไม่สมบูรณ์เนื่องจากลิงก์ GMB ไม่ได้ถูกอัปเดตอย่างถูกต้องหลังการย้ายระบบ ทำให้ลูกค้ายกเลิกออเดอร์เนื่องจากความสับสน. การแก้ไขคือต้องเพิ่มขั้นตอนตรวจสอบลิงก์ GMB ในขั้นตอนสุดท้ายของการยกเลิกสัญญา.";
+        };
+
+
+        const extractMenuData = async (imageBase64, mimeType) => {
+            console.log("MOCK: Extracting Menu Data from image.");
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            return `Category: Appetizers\n- Item: French Fries\n  Price: 80 THB\n  Description: Crispy golden fries served with ketchup.\n\nCategory: Main Dishes\n- Item: Pad Thai\n  Price: 120 THB\n  Description: Classic Thai fried noodles with your choice of protein (Chicken, Pork, Tofu).\n  Protein Options: Chicken, Pork, Tofu\n\n**others**\n(Note: All prices include VAT. Promotion: Buy 3 get 1 free.)`;
+        };
+
+
+        const crossCheckMenu = async (webMenuUrl, imageBase64, mimeType) => {
+             console.log("MOCK: Running Menu Cross-Check.");
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            return [
+                {
+                    itemName: 'Pad Thai', status: 'PASS', mismatchDetails: 'N/A',
+                    webData: { price: '120 THB', description: 'Classic Thai fried noodles with your choice of protein.' },
+                    imageData: { price: '120 THB', description: 'Classic Thai fried noodles with your choice of protein (Chicken, Pork, Tofu).' }
+                },
+                {
+                    itemName: 'French Fries', status: 'FAIL', mismatchDetails: 'Price mismatch.',
+                    webData: { price: '90 THB', description: 'Crispy golden fries served with ketchup.' },
+                    imageData: { price: '80 THB', description: 'Crispy golden fries served with ketchup.' }
+                },
+                {
+                    itemName: 'Green Curry', status: 'FAIL', mismatchDetails: 'Item missing from image menu.',
+                    webData: { price: '150 THB', description: 'Authentic green curry with chicken.' },
+                    imageData: null
+                }
+            ];
+        };
+
+
+        const generateCommunicationScript = async (path) => {
+            console.log("MOCK: Generating Script for path:", path);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            return `เรียน [ชื่อร้านค้า/ลูกค้า],\nจากปัญหา ${path} ที่เกิดขึ้น ทางทีมงานได้ดำเนินการเรียกคนขับใหม่ (Redispatch) ให้แล้วค่ะ\n\n**ขั้นตอนถัดไป:**\nคนขับใหม่จะมาถึงร้านภายใน 15 นาทีค่ะ\n\nขออภัยในความไม่สะดวกที่เกิดขึ้นค่ะ`;
+        };
+
+
+        // --- Component Definitions ---
+
+
+        // Header Component
+        const Header = () => {
+            return (
+                <header className="text-center mb-8">
+                    <h1 className="text-4xl sm:text-5xl font-extrabold text-gray-900 mb-2">
+                        Customer Support Operations Helper
+                    </h1>
+                    <p className="text-xl text-indigo-600 font-medium">
+                        Leveraging AI to enhance efficiency and streamline workflow steps for the CS Team.
+                    </p>
+                </header>
+            );
+        };
+
+
+        // LogsTab Component
+        Chart.register(BarController, BarElement, CategoryScale, LinearScale, Title, Tooltip, Legend);
+        const mockLogs = [
+            { timestamp: new Date(Date.now() - 3 * 3600 * 1000), tool: 'Store Dev Analysis', input: { websiteUrl: 'test.com' }, output: 'Success', userId: 'mockUser' },
+            { timestamp: new Date(Date.now() - 5 * 3600 * 1000), tool: 'POST LIVE Audit', input: { gmb: 'gmb.com' }, output: 'Success', userId: 'mockUser' },
+            { timestamp: new Date(Date.now() - 2 * 3600 * 1000), tool: 'AI Scan Text', input: { file: 'menu.png' }, output: 'Success', userId: 'mockUser' },
+            { timestamp: new Date(Date.now() - 1 * 3600 * 1000), tool: 'Menu Cross-Check', input: { url: 'web.com' }, output: 'Fail', userId: 'mockUser' },
+        ];
+        const LogsTab = () => {
+            const chartRef = useRef(null);
+            const chartInstanceRef = useRef(null);
+            const [logs, setLogs] = useState(mockLogs);
+            const [status, setStatus] = useState('Using mocked log data.');
+
+
+            useEffect(() => {
+                if (!chartRef.current) return;
+                
+                if (chartInstanceRef.current) {
+                    chartInstanceRef.current.destroy();
+                }
+
+
+                const hourlyCounts = Array(24).fill(0);
+                logs.forEach(log => {
+                    const hour = new Date(log.timestamp).getHours();
+                    hourlyCounts[hour]++;
+                });
+
+
+                const ctx = chartRef.current.getContext('2d');
+                if (ctx) {
+                    chartInstanceRef.current = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`),
+                            datasets: [{
+                                label: 'AI Tool Usage (by hour)',
+                                data: hourlyCounts,
+                                backgroundColor: 'rgba(79, 70, 229, 0.7)',
+                                borderColor: 'rgba(79, 70, 229, 1)',
+                                borderWidth: 1,
+                                borderRadius: 5,
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: { y: { beginAtZero: true, title: { display: true, text: 'Number of Uses' } } },
+                            plugins: { legend: { display: false } }
+                        }
+                    });
+                }
+                
+                return () => {
+                    if (chartInstanceRef.current) {
+                        chartInstanceRef.current.destroy();
+                    }
+                };
+            }, [logs]);
+
+
+            return (
+                <section id="log">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">Summary & Logs (AI Usage)</h2>
+                    <p className="text-gray-600 mb-6">This section summarizes all AI tool usage, including inputs, outputs, and the date/time of use.</p>
+                    
+                    <div className="mb-8 p-4 bg-gray-50 rounded-lg shadow border border-gray-200">
+                        <h3 className="text-xl font-semibold mb-3 text-gray-800">Website Usage Pattern (Hourly)</h3>
+                        <canvas ref={chartRef}></canvas>
+                    </div>
+                    
+                    <div className="bg-blue-50 border-l-4 border-blue-500 text-blue-700 p-4 rounded-lg mb-6 text-sm">
+                        <strong>Note:</strong> Log storage and real-time updates require Firebase configuration. This page is currently showing mocked data.
+                    </div>
+
+
+                    <h3 className="text-xl font-semibold mb-4 text-gray-800">Recent Activity Log</h3>
+                    <div className="space-y-3">
+                        <p className="text-gray-500">{status}</p>
+                        {logs.length > 0 ? (
+                            logs.map((log, index) => (
+                                <div key={index} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                                    <p className="font-bold text-sm text-indigo-600">{log.tool} - {new Date(log.timestamp).toLocaleString()}</p>
+                                    <p className="text-xs text-gray-700 truncate">Input: {JSON.stringify(log.input)}</p>
+                                </div>
+                            ))
+                        ) : (
+                            <p className="text-gray-500">No activity logs found.</p>
+                        )}
+                    </div>
+                </section>
+            );
+        };
+
+
+        // AnalysisTab Component
+        const AnalysisTab = () => {
+            const [websiteUrl, setWebsiteUrl] = useState('');
+            const [gmbUrl, setGmbUrl] = useState('');
+            const [facebookUrl, setFacebookUrl] = useState('');
+            const [isLoading, setIsLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [results, setResults] = useState(null);
+            
+            const handleAnalysis = useCallback(async () => {
+                if (!websiteUrl || !gmbUrl || !facebookUrl) {
+                    setError('Please fill in all URL fields to start the analysis.');
+                    return;
+                }
+                setIsLoading(true);
+                setError(null);
+                setResults(null);
+                try {
+                    const analysisResults = await analyzeStorePresence(websiteUrl, gmbUrl, facebookUrl);
+                    setResults(analysisResults);
+                } catch (err) {
+                    setError(err.message || 'An unknown error occurred during analysis.');
+                } finally {
+                    setIsLoading(false);
+                }
+            }, [websiteUrl, gmbUrl, facebookUrl]);
+
+
+            const copyToClipboard = (text) => {
+                navigator.clipboard.writeText(text);
+                alert('Email draft copied to clipboard!');
+            };
+
+
+            return (
+                <section id="analysis">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">Store Development Analysis (AI Driven)</h2>
+                    <p className="text-gray-600 mb-6">Analyze a store's online presence (Website, GMB, Facebook) and perform automated web checks for delivery, marketing, and recurring customer feedback.</p>
+                    
+                    <div className="space-y-4 mb-6">
+                        <div>
+                            <label htmlFor="website-url" className="block text-sm font-medium text-gray-700">Store Website URL</label>
+                            <input type="url" id="website-url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="e.g., https://www.restaurant-name.com" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-indigo-500 focus:border-indigo-500" />
+                        </div>
+                        <div>
+                            <label htmlFor="gmb-url" className="block text-sm font-medium text-gray-700">Google My Business URL</label>
+                            <input type="url" id="gmb-url" value={gmbUrl} onChange={(e) => setGmbUrl(e.target.value)} placeholder="e.g., https://g.page/restaurant-gmb-link (AI will check reviews from here)" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-indigo-500 focus:border-indigo-500" />
+                        </div>
+                        <div>
+                            <label htmlFor="facebook-url" className="block text-sm font-medium text-gray-700">Facebook Page URL</label>
+                            <input type="url" id="facebook-url" value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} placeholder="e.g., https://www.facebook.com/restaurant-page (AI will check marketing activity)" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-indigo-500 focus:border-indigo-500" />
+                        </div>
+                    </div>
+
+
+                    <button 
+                        onClick={handleAnalysis} 
+                        disabled={isLoading} 
+                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:bg-indigo-400 disabled:cursor-not-allowed flex items-center justify-center">
+                        {isLoading && <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                        {isLoading ? 'Analyzing...' : 'Start Analysis'}
+                    </button>
+                    
+                    {error && <div className="mt-4 text-center text-red-600 bg-red-100 p-3 rounded-md">{error}</div>}
+
+
+                    {results && (
+                        <div className="mt-8 border-t pt-6">
+                            <h3 className="text-xl font-semibold mb-4 text-gray-800">AI Analysis Results</h3>
+                            
+                            <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 mb-6 rounded-lg">
+                                <p className="font-bold mb-2">🚨 Key Findings & Missing Data:</p>
+                                <pre className="whitespace-pre-wrap text-sm">{results.keyFindings}</pre>
+                            </div>
+
+
+                            <div className="bg-blue-50 border-l-4 border-blue-500 text-blue-700 p-4 mb-6 rounded-lg">
+                                <p className="font-bold mb-2">📈 Qualitative Assessment (AI Sentiment Analysis):</p>
+                                <pre className="whitespace-pre-wrap text-sm">{results.qualitativeAssessment}</pre>
+                            </div>
+
+
+                            <div className="bg-green-50 border-l-4 border-green-500 text-green-700 p-4 rounded-lg">
+                                <p className="font-bold mb-2">📧 Action Email Draft Generator:</p>
+                                <textarea id="email-draft-output" rows={10} value={results.emailDraft} readOnly className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border text-gray-800 text-sm bg-white"></textarea>
+                                <button onClick={() => copyToClipboard(results.emailDraft)} className="mt-3 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition duration-200">
+                                    Copy Email Draft
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </section>
+            );
+        };
+
+
+        // AuditSupportTab Component
+        const AuditSupportTab = () => {
+            const [activeAudit, setActiveAudit] = useState(AuditType.PostLive);
+            const [inputs, setInputs] = useState({ website: '', gmb: '', facebook: '', otherData: '', bulkData: '' });
+            const [fileName, setFileName] = useState('No file selected.');
+            const [isLoading, setIsLoading] = useState(false);
+            const [isRcaLoading, setIsRcaLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [results, setResults] = useState(null);
+            const [rca, setRca] = useState(null);
+
+
+            useEffect(() => {
+                setResults(null);
+                setError(null);
+                setRca(null);
+            }, [activeAudit]);
+
+
+            const handleInputChange = (e) => {
+                setInputs(prev => ({ ...prev, [e.target.name]: e.target.value }));
+            };
+            
+            const handleFileChange = (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        setInputs(prev => ({ ...prev, bulkData: event.target?.result }));
+                        setFileName(file.name);
+                    };
+                    reader.readAsText(file);
+                } else {
+                    setInputs(prev => ({...prev, bulkData: ''}));
+                    setFileName('No file selected.');
+                }
+            };
+
+
+            const runAudit = useCallback(async () => {
+                setIsLoading(true);
+                setError(null);
+                setResults(null);
+                setRca(null);
+                
+                let auditData;
+                if (activeAudit === AuditType.PostLive) auditData = { website: inputs.website, gmb: inputs.gmb, facebook: inputs.facebook, other_data: inputs.otherData };
+                else if (activeAudit === AuditType.Cancellation) auditData = { website: inputs.website, gmb: inputs.gmb };
+                else if (activeAudit === AuditType.GmbBulk) auditData = inputs.bulkData;
+                else return;
+
+
+                try {
+                    const auditResults = await performAudit(activeAudit, auditData);
+                    setResults(auditResults);
+                } catch (err) {
+                    setError(err.message || 'An unknown error occurred during audit.');
+                } finally {
+                    setIsLoading(false);
+                }
+            }, [activeAudit, inputs]);
+
+
+            const generateRca = useCallback(async () => {
+                if (!results) return;
+                const failedItems = results.filter(r => r.status === 'FAIL' || r.status === 'SUSPICIOUS');
+                if (failedItems.length === 0) return;
+
+
+                setIsRcaLoading(true);
+                setRca(null);
+                try {
+                    const rcaSummary = await generateRcaSummary(failedItems);
+                    setRca(rcaSummary);
+                } catch (err) {
+                    setRca(`Error generating RCA: ${err.message || String(err)}`);
+                } finally {
+                    setIsRcaLoading(false);
+                }
+            }, [results]);
+
+
+            const renderAuditItem = (item, index) => {
+                const statusStyles = {
+                    PASS: 'audit-item-pass border-l-4 border-green-500 bg-green-50',
+                    FAIL: 'audit-item-fail border-l-4 border-red-500 bg-red-50',
+                    WARN: 'audit-item-warn border-l-4 border-amber-500 bg-amber-50',
+                    SUSPICIOUS: 'audit-item-warn border-l-4 border-amber-500 bg-amber-50'
+                };
+                const statusTextStyles = {
+                    PASS: 'status-PASS bg-green-500 text-white',
+                    FAIL: 'status-FAIL bg-red-500 text-white',
+                    WARN: 'status-WARN bg-amber-500 text-white',
+                    SUSPICIOUS: 'status-WARN bg-amber-500 text-white'
+                };
+                return (
+                    <div key={index} className={`p-3 rounded-lg shadow-sm ${statusStyles[item.status]}`}>
+                            <span className={`float-right text-xs font-bold px-2 py-1 rounded-full ${statusTextStyles[item.status]}`}>{item.status}</span>
+                            <p className="font-bold text-gray-800">{item.title}</p>
+                            <p className="text-xs text-gray-700 mt-1">{item.detail}</p>
+                    </div>
+                );
+            };
+
+
+            return (
+                <section id="audit">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">Audit Support (AI Assisted)</h2>
+                    <p className="text-gray-600 mb-6">Tools to assist with monthly quality audits across various operational checks.</p>
+                    
+                    <div className="flex flex-wrap border-b border-gray-200 mb-6">
+                        <button onClick={() => setActiveAudit(AuditType.PostLive)} className={`audit-tab-button px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-gray-600 ${activeAudit === AuditType.PostLive ? 'active' : ''}`}>1. POST LIVE Audit</button>
+                        <button onClick={() => setActiveAudit(AuditType.Cancellation)} className={`audit-tab-button px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-gray-600 ${activeAudit === AuditType.Cancellation ? 'active' : ''}`}>2. Cancellation Audit</button>
+                        <button onClick={() => setActiveAudit(AuditType.GmbBulk)} className={`audit-tab-button px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-gray-600 ${activeAudit === AuditType.GmbBulk ? 'active' : ''}`}>3. GMB Link Audit</button>
+                    </div>
+
+
+                    <div className="p-6 border rounded-lg shadow-md bg-white">
+                        {activeAudit === AuditType.PostLive && (
+                            <>
+                                <h3 className="text-xl font-semibold mb-4 text-indigo-600">1. POST LIVE Audit Checklist</h3>
+                                <div className="space-y-3">
+                                    <input type="url" name="website" value={inputs.website} onChange={handleInputChange} placeholder="Website URL" className="block w-full rounded-md border-gray-300 p-2 border"/>
+                                    <input type="url" name="gmb" value={inputs.gmb} onChange={handleInputChange} placeholder="GMB Link" className="block w-full rounded-md border-gray-300 p-2 border"/>
+                                    <input type="url" name="facebook" value={inputs.facebook} onChange={handleInputChange} placeholder="Facebook Page URL" className="block w-full rounded-md border-gray-300 p-2 border"/>
+                                    <textarea name="otherData" value={inputs.otherData} onChange={handleInputChange} rows={3} placeholder="Other Data (e.g., Tax status, Delivery Zone)" className="block w-full rounded-md border-gray-300 p-2 border"></textarea>
+                                </div>
+                            </>
+                        )}
+                        {activeAudit === AuditType.Cancellation && (
+                            <>
+                                <h3 className="text-xl font-semibold mb-4 text-indigo-600">2. Cancellation Audit Checklist</h3>
+                                <div className="space-y-3">
+                                    <input type="url" name="website" value={inputs.website} onChange={handleInputChange} placeholder="Website URL" className="block w-full rounded-md border-gray-300 p-2 border"/>
+                                    <input type="url" name="gmb" value={inputs.gmb} onChange={handleInputChange} placeholder="GMB Link" className="block w-full rounded-md border-gray-300 p-2 border"/>
+                                </div>
+                            </>
+                        )}
+                        {activeAudit === AuditType.GmbBulk && (
+                            <>
+                                <h3 className="text-xl font-semibold mb-4 text-indigo-600">3. GMB Link Audit</h3>
+                                <div className="flex items-center space-x-2">
+                                        <label className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-4 rounded-lg transition duration-200 w-full flex-grow text-center cursor-pointer">
+                                            📤 Upload CSV/Text File
+                                        <input type="file" onChange={handleFileChange} className="hidden" accept=".csv, .txt"/>
+                                    </label>
+                                    <span className="text-xs text-gray-500 truncate">{fileName}</span>
+                                </div>
+                                <textarea name="bulkData" value={inputs.bulkData} onChange={handleInputChange} rows={4} placeholder="Or paste data here (e.g., Store Name, GMB Link, Correct Website Link...)" className="mt-3 block w-full rounded-md border-gray-300 p-2 border"></textarea>
+                            </>
+                        )}
+                        <button onClick={runAudit} disabled={isLoading} className="mt-4 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 w-full disabled:bg-indigo-300">
+                            {isLoading ? 'Running Check...' : `Run ${activeAudit.replace('-', ' ')} Check`}
+                        </button>
+                    </div>
+                    
+                    {error && <div className="mt-4 text-center text-red-600 bg-red-100 p-3 rounded-md">{error}</div>}
+
+
+                    {results && (
+                        <div className="mt-8 pt-6 border-t">
+                            <h3 className="text-xl font-semibold mb-4 text-gray-800">Audit Result Summary</h3>
+                            <div className="space-y-3">
+                                {results.length > 0 ? results.map(renderAuditItem) : <div className="p-3 rounded-lg bg-green-50 border-green-500 border-l-4">✅ All checks passed.</div>}
+                            </div>
+
+
+                            {activeAudit === AuditType.Cancellation && results.some(r => r.status === 'FAIL' || r.status === 'SUSPICIOUS') && (
+                                <div className="mt-4">
+                                    <button onClick={generateRca} disabled={isRcaLoading} className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:bg-purple-400">
+                                        {isRcaLoading ? 'Generating...' : '✨ Generate Root Cause Analysis (RCA) Summary'}
+                                    </button>
+                                    {rca && (
+                                        <div className="mt-4 p-4 bg-yellow-50 rounded-lg">
+                                            <p className="font-bold text-red-700">📌 Root Cause Analysis (RCA) Summary</p>
+                                            <p className="text-sm mt-1 text-gray-800 whitespace-pre-wrap">{rca}</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </section>
+            );
+        };
+
+
+        // ExtractionTab Component
+        const ExtractionTab = () => {
+            const [file, setFile] = useState(null);
+            const [imageBase64, setImageBase64] = useState(null);
+            const [isLoading, setIsLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [result, setResult] = useState(null);
+
+
+            const handleFileChange = (e) => {
+                const selectedFile = e.target.files?.[0];
+                if (selectedFile && selectedFile.type.startsWith('image/')) {
+                    setFile(selectedFile);
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        setImageBase64(reader.result.split(',')[1]);
+                    };
+                    reader.readAsDataURL(selectedFile);
+                } else {
+                    setFile(null);
+                    setImageBase64(null);
+                    alert('Please select a valid image file (.jpg, .png)');
+                }
+            };
+
+
+            const runExtraction = useCallback(async () => {
+                if (!imageBase64 || !file) {
+                    setError('Please upload a menu image to start extraction.');
+                    return;
+                }
+                setIsLoading(true);
+                setError(null);
+                setResult(null);
+                try {
+                    // Mock: passing empty string for mimeType as it's not strictly needed for the mock
+                    const extractedData = await extractMenuData(imageBase64, file.type);
+                    setResult(extractedData);
+                } catch (err) {
+                    setError(err.message || 'An unknown error occurred.');
+                } finally {
+                    setIsLoading(false);
+                }
+            }, [imageBase64, file]);
+
+
+            const copyToClipboard = () => {
+                if (result) {
+                    navigator.clipboard.writeText(result);
+                    alert('Extracted data copied to clipboard!');
+                }
+            };
+
+
+            return (
+                <section id="extraction">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">AI Scan Text</h2>
+                    <p className="text-gray-600 mb-6">AI tool to scan and extract structured menu data (Category, Item, Price, Description, Protein Options) from a local image file for quick copy-paste entry.</p>
+
+
+                    <div className="space-y-4 mb-6">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Upload Local Menu Image File</label>
+                            <div className="flex items-center space-x-2 mt-1">
+                                <label className="bg-indigo-200 hover:bg-indigo-300 text-indigo-800 font-semibold py-2 px-4 rounded-lg transition duration-200 flex-grow text-center cursor-pointer">
+                                    🖼️ Select Menu Image (.jpg, .png)
+                                    <input type="file" onChange={handleFileChange} className="hidden" accept="image/png, image/jpeg" />
+                                </label>
+                                <span className="text-xs text-gray-500 truncate">{file?.name || 'No file selected.'}</span>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <button onClick={runExtraction} disabled={isLoading || !file} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:bg-green-400 disabled:cursor-not-allowed">
+                        {isLoading ? 'Extracting...' : 'Start AI Menu Data Extraction'}
+                    </button>
+                    
+                    {error && <div className="mt-4 text-center text-red-600 bg-red-100 p-3 rounded-md">{error}</div>}
+
+
+                    {(isLoading || result) && (
+                        <div className="mt-8 border-t pt-6">
+                            <h3 className="text-xl font-semibold mb-4 text-gray-800">Structured Data Output (Ready to Copy)</h3>
+                            <div className="bg-green-50 border-l-4 border-green-500 p-4 rounded-lg">
+                                <p className="font-bold mb-2 text-green-800">✅ Structured Menu Data:</p>
+                                <textarea value={isLoading ? 'AI is scanning the image and structuring data...' : result || ''} readOnly rows={15} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border text-gray-800 text-sm bg-white"></textarea>
+                                {!isLoading && result && (
+                                    <button onClick={copyToClipboard} className="mt-3 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition duration-200">
+                                        Copy Extracted Data
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </section>
+            );
+        };
+
+
+        // MenuCheckTab Component
+        const MenuCheckTab = () => {
+            const [webMenuUrl, setWebMenuUrl] = useState('');
+            const [file, setFile] = useState(null);
+            const [imageBase64, setImageBase64] = useState(null);
+            const [isLoading, setIsLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [results, setResults] = useState(null);
+
+
+            const handleFileChange = (e) => {
+                const selectedFile = e.target.files?.[0];
+                if (selectedFile && selectedFile.type.startsWith('image/')) {
+                    setFile(selectedFile);
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        setImageBase64(reader.result.split(',')[1]);
+                    };
+                    reader.readAsDataURL(selectedFile);
+                } else {
+                    setFile(null);
+                    setImageBase64(null);
+                    alert('Please select a valid image file (.jpg, .png)');
+                }
+            };
+
+
+            const runCrossCheck = useCallback(async () => {
+                if (!webMenuUrl || !imageBase64 || !file) {
+                    setError('Please provide a URL and upload a menu image.');
+                    return;
+                }
+                setIsLoading(true);
+                setError(null);
+                setResults(null);
+                try {
+                    const checkResult = await crossCheckMenu(webMenuUrl, imageBase64, file.type);
+                    setResults(checkResult);
+                } catch (err) {
+                    setError(err.message || 'An unknown error occurred.');
+                } finally {
+                    setIsLoading(false);
+                }
+            }, [webMenuUrl, imageBase64, file]);
+
+
+            const renderResultItem = (item, index) => {
+                const isPass = item.status === 'PASS';
+                const cardStyle = isPass ? 'border-green-500 bg-green-50' : 'border-red-500 bg-red-50';
+                const badgeStyle = isPass ? 'bg-green-500' : 'bg-red-500';
+                return (
+                    <div key={index} className={`p-4 rounded-lg shadow-md border-l-4 ${cardStyle}`}>
+                        <div className="flex justify-between items-start">
+                            <h4 className="text-lg font-bold text-gray-800">{item.itemName}</h4>
+                            <span className={`px-3 py-1 text-xs font-bold text-white rounded-full ${badgeStyle}`}>
+                                {item.status}
+                            </span>
+                        </div>
+                        {!isPass && (
+                            <>
+                                <p className="mt-2 text-sm font-semibold text-red-700">{item.mismatchDetails}</p>
+                                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-3">
+                                    <div>
+                                        <p className="text-sm font-semibold text-gray-600 mb-1">Website Data</p>
+                                        {item.webData ? (
+                                            <div className="text-xs text-gray-700 space-y-1">
+                                                <p><span className="font-medium">Price:</span> {item.webData.price || 'N/A'}</p>
+                                                <p><span className="font-medium">Description:</span> {item.webData.description || 'N/A'}</p>
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-gray-500 italic">Item not found on website.</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-semibold text-gray-600 mb-1">Image Data</p>
+                                        {item.imageData ? (
+                                            <div className="text-xs text-gray-700 space-y-1">
+                                                <p><span className="font-medium">Price:</span> {item.imageData.price || 'N/A'}</p>
+                                                <p><span className="font-medium">Description:</span> {item.imageData.description || 'N/A'}</p>
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-gray-500 italic">Item not found in image.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                );
+            };
+
+
+            return (
+                <section id="menu">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">Menu Cross-Check</h2>
+                    <p className="text-gray-600 mb-6">AI tool to cross-reference menu data between the website link and a given image file data to check for human errors (Description, Pricing).</p>
+
+
+                    <div className="space-y-4 mb-6">
+                        <div>
+                            <label htmlFor="web-menu-url" className="block text-sm font-medium text-gray-700">Website Menu Link</label>
+                            <input type="url" value={webMenuUrl} onChange={(e) => setWebMenuUrl(e.target.value)} placeholder="e.g., https://www.store.com/menu" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"/>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Upload Menu Image File for Cross-Check</label>
+                            <div className="flex items-center space-x-2 mt-1">
+                                <label className="bg-indigo-200 hover:bg-indigo-300 text-indigo-800 font-semibold py-2 px-4 rounded-lg transition duration-200 flex-grow text-center cursor-pointer">
+                                🖼️ Select Menu Image (.jpg, .png)
+                                    <input type="file" onChange={handleFileChange} className="hidden" accept="image/png, image/jpeg" />
+                                </label>
+                                <span className="text-xs text-gray-500 truncate">{file?.name || 'No file selected.'}</span>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <button onClick={runCrossCheck} disabled={isLoading || !webMenuUrl || !file} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:bg-indigo-400 disabled:cursor-not-allowed">
+                        {isLoading ? 'Checking...' : 'Start Menu Cross-Check'}
+                    </button>
+                    
+                    {error && <div className="mt-4 text-center text-red-600 bg-red-100 p-3 rounded-md">{error}</div>}
+
+
+                    {isLoading && (
+                            <div className="mt-8 border-t pt-6 text-center">
+                            <svg className="animate-spin mx-auto h-8 w-8 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                            <p className="mt-2 text-gray-600">AI is analyzing the menu and website...</p>
+                        </div>
+                    )}
+
+
+                    {results && (
+                        <div className="mt-8 border-t pt-6">
+                            <h3 className="text-xl font-semibold mb-4 text-gray-800">AI Cross-Check Report</h3>
+                            <div className="space-y-4">
+                                {results.map(renderResultItem)}
+                            </div>
+                        </div>
+                    )}
+                </section>
+            );
+        };
+
+
+        // DeliverySolutionTab Component
+        const IHD_ADMIN_LINK = <a href="https://app.inhousedelivery.com/#/live-view" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline font-semibold">👉 IHD Admin Panel</a>;
+
+
+        const renderAppName = (name, underline = true) => {
+            const className = underline ? 'underline' : 'no-underline';
+            if (name.includes('Local for you')) return <span className={className}>Local for you App</span>;
+            if (name.includes('IHD')) return <span className={className}>IHD App</span>;
+            return name;
+        };
+
+
+        const TwoAppBoxes = ({ box1Title, box1Content, box2Title, box2Content }) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 bg-indigo-50 rounded-lg border border-indigo-200">
+                    <h4 className="font-bold text-indigo-700 mb-2 underline">{box1Title}</h4>
+                    {box1Content}
+                </div>
+                <div className="p-4 bg-red-50 rounded-lg border border-red-200">
+                    <h4 className="font-bold text-red-700 mb-2 underline">{box2Title}</h4>
+                    {box2Content}
+                </div>
+            </div>
+        );
+
+
+        const FallbackLogic = () => (
+            <>
+                <p className="mt-3 font-bold text-red-600 text-xs">Note: จะยกเลิกได้ต่อเมื่อสถานะคนขับเป็น a waiting driver หรือ picking up ในระยะแรกๆ</p>
+                <div className="mt-3 pt-3 border-t border-red-200">
+                    <p className="font-bold text-green-700 text-xs mb-1">💡 หากไม่สามารถ Cancel Driver ได้ (Driver กำลังมา):</p>
+                    <ol className="list-decimal list-inside pl-0 text-xs space-y-1">
+                        <li>(ตัวเลือก 1) ร้านเจรจา<wbr />กับลูกค้าให้รอรับอาหาร</li>
+                        <li>(ตัวเลือก 2) ปล่อยคนขับมาถึงร้าน → แจ้งยกเลิก → ร้านขอ Refund ค่าส่งจาก CS</li>
+                    </ol>
+                </div>
+                <div className="mt-4 p-3 bg-gray-50 border-l-4 border-gray-400 rounded-lg text-xs text-gray-700">
+                    <p className="font-bold mb-1 text-gray-800">รายละเอียดเพิ่มเติมสำหรับตัวเลือกที่ 2 (กรณีไม่สามารถยกเลิก Driver ได้):</p>
+                    <p>ทางร้านควรปล่อยให้ Driver มาที่ร้านตามปกติ จากนั้นแจ้ง Driver ว่าออเดอร์ถูกยกเลิกไปแล้ว และทำเรื่องขอ Refund ค่าคนขับมาทาง CS ด้วยเหตุผล: "รอคนขับมารับอาหารที่ร้านนาน ลูกค้ายกเลิกออเดอร์แล้ว ขอ Refund ค่าส่งที่เรียกคนขับมาและคนขับมาข้า"</p>
+                </div>
+            </>
+        );
+
+
+        const deliveryFlow = {
+            'late': {
+                title: '1. คนขับมาที่ร้านช้า/ร้านรอคนขับนาน',
+                content: <div className="bg-green-100 border-l-4 border-green-500 text-green-800 p-4 rounded-lg mb-4 text-sm"><p className="font-bold">หมายเหตุ:</p><p>*คนขับอยู่สถานะไหนโดยการสอบถามทางร้านหรือเข้าไปที่ {IHD_ADMIN_LINK}</p></div>,
+                options: {
+                    'wait_redispatch': { 
+                        title: '1. ร้านยังรอต่อโดยเรียกคนขับใหม่', isFinal: true, 
+                        content: <> 
+                            {['แจ้งร้านให้เรียกคนขับอีกครั้ง', 'ให้ร้านกดเข้าไปที่ออเดอร์นั้นๆ', 'กดจุด 3 จุดมุมบนขวา', 'กด Redispatch Order'].map((step, i) => <div key={i} className="p-4 bg-white rounded-lg border border-indigo-200 shadow-sm mb-3"><span className="text-sm font-bold text-indigo-700">ขั้นตอน {i + 1}:</span><p className="mt-1 text-gray-800">{step}</p></div>)}
+                        </> 
+                    },
+                    'cancel_driver': {
+                        title: '2. ต้องการยกเลิกคนขับ', options: {
+                            'store_delivers': { 
+                                title: '1. ร้านไปส่งเอง', isFinal: true, 
+                                content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4"><ol className="list-decimal list-inside"><li>ไปที่ {renderAppName('IHD App', false)}</li><li>เลือกออเดอร์นั้นๆ</li><li>กดจุด 3 จุดมุมขวา</li><li>Cancel Driver</li></ol><FallbackLogic /></div> 
+                            },
+                            'customer_refund': { 
+                                title: '2. ลูกค้าไม่ต้องการ Order แล้วต้องการ Refund', isFinal: true, 
+                                content: <><TwoAppBoxes 
+                                    box1Title={renderAppName('IHD App')} 
+                                    box1Content={<><ol className="list-decimal list-inside"><li>ไปที่ Application</li><li>เลือกออเดอร์นั้นๆ</li><li>กดจุด 3 จุดมุมขวา</li><li>Cancel Driver</li></ol><FallbackLogic /></>} 
+                                    box2Title={renderAppName('Local for you App')} 
+                                    box2Content={<><ol className="list-decimal list-inside"><li>ไปที่ Application restaurant order-taking app (Local for you)</li><li>เลือกออเดอร์นั้นๆที่ต้องการ Refund</li><li>กดจุดสามจุดมุมขวาล่าง</li><li>กด Cancel order</li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ลูกค้าของทางร้านจะได้รับเงิน Refund)</p></>} 
+                                />
+                                <div className="mt-4 p-3 bg-gray-50 border-l-4 border-gray-400 rounded-lg text-xs text-gray-700 col-span-1 md:col-span-2">
+                                    <p className="font-bold mb-1 text-gray-800">รายละเอียดเพิ่มเติมสำหรับตัวเลือกที่ 2 (กรณีไม่สามารถยกเลิก Driver ได้):</p>
+                                    <p>ทางร้านควรปล่อยให้ Driver มาที่ร้านตามปกติ จากนั้นแจ้ง Driver ว่าออเดอร์ถูกยกเลิกไปแล้ว และทำเรื่องขอ Refund ค่าคนขับมาทาง CS ด้วยเหตุผล: "รอคนขับมารับอาหารที่ร้านนาน ลูกค้ายกเลิกออเดอร์แล้ว ขอ Refund ค่าส่งที่เรียกคนขับมาและคนขับมาข้า"</p>
+                                </div></> 
+                            }
+                        }
+                    }
+                }
+            },
+            'not-received': {
+                title: '2. คนขับนำอาหารไปแล้วแต่ลูกค้าไม่ได้รับ', 
+                content: <div className="bg-green-100 border-l-4 border-green-500 text-green-800 p-4 rounded-lg mb-4 text-sm"><p className="font-bold">หมายเหตุ:</p><p>*คนขับอยู่สถานะไหนโดยการสอบถามทางร้านหรือเข้าไปที่ {IHD_ADMIN_LINK}</p></div>,
+                options: {
+                    'wants_food': {
+                        title: '1. ลูกค้าต้องการอาหารอยู่', options: {
+                            'store_delivers': { 
+                                title: '1. ร้านไปส่งเอง', isFinal: true, 
+                                content: <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><div className="p-4 bg-white rounded-lg border border-indigo-200 shadow-sm"><h4 className="font-bold text-indigo-700 mb-2">ร้านอาหาร (การจัดส่งใหม่)</h4><ol className="list-decimal list-inside"><li>ร้านทำอาหารใหม่</li><li>นำออเดอร์ไปส่งลูกค้าเอง</li></ol></div><div className="p-4 bg-red-50 rounded-lg border border-red-200 shadow-sm"><h4 className="font-bold text-red-700 mb-2 underline">{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่หายไป)</h4><ol className="list-decimal list-inside"><li>เลือกออเดอร์เดิมที่เสียหายไป</li><li>กดจุด 3 จุดมุมขวาบน</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">เพื่อขอคืนค่าอาหารที่หายจากออเดอร์ก่อนหน้า</p></div></div> 
+                            },
+                            'lfy_redispatch': { 
+                                title: '2. Local for you หา Driver ให้อีกครั้ง', isFinal: true, 
+                                content: <TwoAppBoxes 
+                                    box1Title={<>{renderAppName('IHD App')} (เรียกคนขับใหม่)</>} 
+                                    box1Content={<ol className="list-decimal list-inside"><li>แจ้งร้านให้เรียกคนขับอีกครั้ง</li><li>ให้ร้านกดเข้าไปที่ออเดอร์เดิมที่เกิดปัญหา ใน {renderAppName('IHD App', false)}</li><li>กดจุด 3 จุดมุมบนขวา</li><li>กด <strong>Redispatch Order</strong></li></ol>} 
+                                    box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่หายไป)</>} 
+                                    box2Content={<><ol className="list-decimal list-inside"><li>เลือกออเดอร์เดิมที่ต้องการเงินคืน</li><li>กดจุด 3 จุดมุมขวาบน</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่หายไป)</p></>} 
+                                /> 
+                            }
+                        }
+                    },
+                    'customer_cancels': {
+                        title: '2. ลูกค้าต้องการยกเลิกออเดอร์', isFinal: true, 
+                        content: <TwoAppBoxes
+                            box1Title={<>{renderAppName('Local for you App')} (Refund ลูกค้า)</>}
+                            box1Content={<><ol className="list-decimal list-inside"><li>ไปที่ Application restaurant order-taking app (Local for you)</li><li>เลือกออเดอร์นั้นๆที่ต้องการ Refund</li><li>กดจุดสามจุดมุมขวาล่าง</li><li>กด Cancel order</li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ลูกค้าของทางร้านจะได้รับเงิน Refund)</p></>}
+                            box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่เสียหายไป)</>}
+                            box2Content={<><ol className="list-decimal list-inside"><li>ไปที่ IHD App</li><li>เลือกออเดอร์เดิม</li><li>กดจุด 3 จุดมุมขวา</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่เสียหายไป)</p></>} 
+                        />
+                    },
+                    'wait_monitor': { 
+                        title: '3. รอต่อไป', isFinal: true, 
+                        content: <><div className="bg-blue-100 border-l-4 border-blue-500 text-blue-800 p-4 rounded-lg mb-4 text-sm"><p className="font-bold text-blue-700">ดำเนินการ: ติดตามสถานะ (Monitor Order)</p><p>ให้ CS Monitor ออเดอร์ดังกล่าวของร้านที่ร้านมีการแจ้งมามาก {IHD_ADMIN_LINK} เพื่อที่ว่าหากเกิดปัญหาหรือคนขับยกเลิกกลางคันจะได้แก้ปัญหาได้ทันท่วงที</p></div><div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-lg mt-4 text-sm"><strong>แจ้งร้านค้า:</strong> ตอนนี้เราทำอะไรไม่ได้ นอกจากการรอให้คนขับไปถึงปลายทางเนื่องจากเป็นสถานะ On the Way แต่เราจะช่วย monitor ไว้เผื่อว่าออเดอร์นี้เกิดปัญหาอะไรขึ้นจะรีบแจ้งทางร้าน</div></> 
+                    }
+                }
+            },
+            'cancel': {
+                title: '3. คนขับยกเลิกออเดอร์',
+                options: {
+                    'before_pickup': {
+                        title: '1. ยกเลิกก่อนจะมาที่ร้าน', options: {
+                            'redispatch': { 
+                                title: '1. เรียกคนขับคนใหม่มารับอีกครั้ง', isFinal: true, 
+                                content: <> {['แจ้งร้านให้เรียกคนขับอีกครั้ง', 'ให้ร้านกดเข้าไปที่ออเดอร์นั้นๆ', 'กดจุด 3 จุดมุมบนขวา', 'กด Redispatch Order'].map((step, i) => <div key={i} className="p-4 bg-white rounded-lg border border-indigo-200 shadow-sm mb-3"><span className="text-sm font-bold text-indigo-700">ขั้นตอน {i + 1}:</span><p className="mt-1 text-gray-800">{step}</p></div>)}</> 
+                            },
+                            'store_delivers': { 
+                                title: '2. ร้านสามารถนำออเดอร์ไปส่งเองได้', isFinal: true, 
+                                content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4">แจ้งร้านอาหารให้ดำเนินการจัดส่งเอง</div> 
+                            },
+                        }
+                    },
+                    'after_pickup': {
+                        title: '2. ยกเลิกหลังจากเอาอาหารไปแล้ว', options: {
+                            'wants_food': {
+                                title: '1. ลูกค้าต้องการอาหารอยู่', options: {
+                                    'store_delivers': { 
+                                        title: '1. ร้านไปส่งเอง', isFinal: true, 
+                                        content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4"><ol className="list-decimal list-inside"><li>ให้ร้านทำอาหารใหม่</li><li>ให้ ร้านอาหารนำออเดอร์ดังกล่าวไปส่งให้กับลูกค้าเอง</li><li>ให้ร้านเข้าที่ {renderAppName('IHD App', false)}</li><li>เลือกออเดอร์เดิมและ Refund ค่าอาหารที่หายไปกับการส่งไม่สำเร็จ</li><li>กดจุด 3 จุดมุมบนขวา</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(เพื่อขอเงินคืนกับค่าอาหารที่เสียไปกับออเดอร์ก่อนหน้า)</p></div> 
+                                    },
+                                    'lfy_redispatch': { 
+                                        title: '2. Local for you หา Driver ให้อีกครั้ง', isFinal: true, 
+                                        content: <TwoAppBoxes 
+                                            box1Title={<>{renderAppName('IHD App')} (เรียกคนขับใหม่)</>} 
+                                            box1Content={<ol className="list-decimal list-inside"><li>แจ้งร้านให้เรียกคนขับอีกครั้ง</li><li>ให้ร้านกดเข้าไปที่ออเดอร์นั้นๆ</li><li>กดจุด 3 จุดมุมบนขวา</li><li>กด <strong>Redispatch Order</strong></li></ol>} 
+                                            box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่ส่งไม่สำเร็จ/หายไป)</>} 
+                                            box2Content={<><ol className="list-decimal list-inside"><li>ให้ร้านเข้าที่ IHD App</li><li>เลือกออเดอร์เดิมที่ต้องการเงินคืนจากการส่งไม่สำเร็จ</li><li>กดจุด 3 จุดมุมขวาบน</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่ส่งไม่สำเร็จของออเดอร์ก่อนหน้า)</p></>} 
+                                        /> 
+                                    }
+                                }
+                            },
+                            'customer_cancels': { 
+                                title: '2. ลูกค้าต้องการยกเลิกออเดอร์', isFinal: true, 
+                                content: <TwoAppBoxes 
+                                    box1Title={<>{renderAppName('Local for you App')} (Refund ลูกค้า)</>} 
+                                    box1Content={<><ol className="list-decimal list-inside"><li>ไปที่ Application restaurant order-taking app (Local for you)</li><li>เลือกออเดอร์นั้นๆที่ต้องการ Refund</li><li>กดจุดสามจุดมุมขวาล่าง</li><li>กด <strong>Cancel order</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ลูกค้าของทางร้านจะได้รับเงิน Refund)</p></>} 
+                                    box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่ส่งไม่สำเร็จ/หายไป)</>} 
+                                    box2Content={<><ol className="list-decimal list-inside"><li>ไปที่ IHD App</li><li>เลือกออเดอร์นั้นๆ</li><li>กดจุด 3 จุดมุมขวา</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่หายไป)</p></>} 
+                                /> 
+                            }
+                        }
+                    }
+                }
+            },
+            'missing-food': {
+                title: '4. อาหารไม่ครบ',
+                options: {
+                    'refund': { 
+                        title: '1. ร้านต้องทำการ Refund เฉพาะ Items ที่ขาดให้ลูกค้า', isFinal: true, 
+                        content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4">แจ้งร้านค้าให้ดำเนินการ Refund เฉพาะรายการอาหารที่ขาดผ่านระบบ Stripe/Payment Gateway<ol className="list-decimal list-inside mt-3"><li>เข้าสู่ระบบ Stripe/Payment Gateway</li><li>ค้นหา Transaction ของออเดอร์ดังกล่าว</li><li>ทำการ Refund แบบ Partial Refund สำหรับรายการที่ขาดหายไป</li></ol></div> 
+                    },
+                    'send_missing': {
+                        title: '2. ร้านส่งรายการอาหารที่ขาดให้ลูกค้า', options: {
+                            'store_delivers': { 
+                                title: '1. ร้านไปส่งเอง', isFinal: true, 
+                                content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4">ให้ร้านอาหารเตรียมเมนูที่ขาดให้พร้อม และแจ้งร้านอาหารให้ดำเนินการจัดส่งเมนูที่ขาดไปให้ลูกค้าด้วยตนเอง</div> 
+                            },
+                            'lfy_redispatch': { 
+                                title: '2. Local for you เรียกคนขับให้ใหม่', isFinal: true, 
+                                content: <> {[
+                                    'ให้ร้านอาหารเตรียมเมนูที่ขาดให้พร้อม',
+                                    'ขอข้อมูลที่อยู่จัดส่งที่ถูกต้องจากร้านค้าเพื่อสร้างออเดอร์จัดส่งใหม่สำหรับรายการที่ขาด',
+                                    <Fragment key="step3">Manually Create Delivery order ผ่าน {IHD_ADMIN_LINK} (ของร้านค้านั้นๆ)</Fragment>,
+                                    'กดเรียก Driver มารับอาหารที่ขาดเหลือที่ร้าน (ตรงนี้ทางร้านต้องจ่ายค่าจัดส่งเอง)'
+                                    ].map((step, i) => <div key={i} className="p-4 bg-white rounded-lg border border-indigo-200 shadow-sm mb-3"><span className="text-sm font-bold text-indigo-700">ขั้นตอน {i + 1}:</span><p className="mt-1 text-gray-800">{step}</p></div>)}</> 
+                            }
+                        }
+                    }
+                }
+            },
+            'delivered-no-receive': {
+                title: '5. สถานะ Delivered แต่ลูกค้าไม่ได้รับอาหาร',
+                content: <div className="bg-green-100 border-l-4 border-green-500 text-green-800 p-4 rounded-lg mb-4 text-sm"><p className="font-bold">หมายเหตุ:</p><p>*คนขับอยู่สถานะไหนโดยการสอบถามทางร้านหรือเข้าไปที่ {IHD_ADMIN_LINK}</p></div>,
+                options: {
+                    'wants_food': {
+                        title: '1. ลูกค้าต้องการอาหารอยู่', options: {
+                            'store_delivers': { 
+                                title: '1. ร้านไปส่งเอง', isFinal: true, 
+                                content: <div className="sop-step bg-white border-green-500 p-4 rounded-md border-l-4"><ol className="list-decimal list-inside"><li>ให้ร้านทำอาหารใหม่</li><li>ให้ร้านอาหารนำออเดอร์ดังกล่าวไปส่งให้กับลูกค้าเอง</li><li>ให้ร้านเข้าที่ {renderAppName('IHD App', false)}</li><li>เลือกออเดอร์นั้นๆ</li><li>กดจุด 3 จุดมุมขวาบน</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(เพื่อขอเงินคืนกับค่าอาหารที่หายไปกับออเดอร์ก่อนหน้า)</p></div> 
+                            },
+                            'lfy_redispatch': { 
+                                title: '2. Local for you หา Driver ให้อีกครั้ง', isFinal: true, 
+                                content: <TwoAppBoxes 
+                                    box1Title={<>{renderAppName('IHD App')} (เรียกคนขับใหม่)</>} 
+                                    box1Content={<ol className="list-decimal list-inside"><li>แจ้งร้านให้เรียกคนขับอีกครั้ง</li><li>ให้ร้านกดเข้าไปที่ออเดอร์เดิมที่เกิดปัญหา ใน {renderAppName('IHD App', false)}</li><li>กดจุด 3 จุดมุมบนขวา</li><li>กด <strong>Redispatch Order</strong></li></ol>} 
+                                    box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่หายไป)</>} 
+                                    box2Content={<><ol className="list-decimal list-inside"><li>เลือกออเดอร์เดิมที่ต้องการเงินคืน</li><li>กดจุด 3 จุดมุมขวาบน</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่หายไป)</p></>} 
+                                /> 
+                            }
+                        }
+                    },
+                    'customer_cancels': {
+                        title: '2. ลูกค้าต้องการยกเลิกออเดอร์', isFinal: true, 
+                        content: <TwoAppBoxes
+                            box1Title={<>{renderAppName('Local for you App')} (Refund ลูกค้า)</>}
+                            box1Content={<><ol className="list-decimal list-inside"><li>ไปที่ Application restaurant order-taking app (Local for you)</li><li>เลือกออเดอร์นั้นๆที่ต้องการ Refund</li><li>กดจุดสามจุดมุมขวาล่าง</li><li>กด <strong>Cancel order</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ลูกค้าของทางร้านจะได้รับเงิน Refund)</p></>}
+                            box2Title={<>{renderAppName('IHD App')} (ขอ Refund ค่าอาหารที่ส่งไม่สำเร็จ/หายไป)</>}
+                            box2Content={<><ol className="list-decimal list-inside"><li>ไปที่ IHD App</li><li>เลือกออเดอร์เดิม</li><li>กดจุด 3 จุดมุมขวา</li><li>เลือก <strong>Request Refund</strong></li></ol><p className="mt-2 text-sm text-green-700 font-semibold">(วิธีนี้ทางร้านจะได้เงินคืนสำหรับค่าอาหารที่หายไป)</p></>} 
+                        />
+                    },
+                    'wait_monitor': { 
+                        title: '3. รอต่อไป', isFinal: true, 
+                        content: <><div className="bg-blue-100 border-l-4 border-blue-500 text-blue-800 p-4 rounded-lg mb-4 text-sm"><p className="font-bold text-blue-700">ดำเนินการ: ติดตามสถานะ (Monitor Order)</p><p>ให้ CS Monitor ออเดอร์ดังกล่าวของร้านที่ร้านมีการแจ้งมามาก {IHD_ADMIN_LINK} เพื่อที่ว่าหากเกิดปัญหาหรือคนขับยกเลิกกลางคันจะได้แก้ปัญหาได้ทันท่วงที</p></div><div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-lg mt-4 text-sm"><strong>แจ้งร้านค้า:</strong> ตอนนี้เราทำอะไรไม่ได้ นอกจากการรอให้คนขับไปถึงปลายทางเนื่องจากเป็นสถานะ On the Way แต่เราจะช่วย monitor ไว้เผื่อว่าออเดอร์นี้เกิดปัญหาอะไรขึ้นจะรีบแจ้งทางร้าน</div></> 
+                    }
+                }
+            }
+        };
+
+
+        const DeliverySolutionTab = () => {
+            const [path, setPath] = useState([]);
+            const [aiScript, setAiScript] = useState(null);
+            const [isGenerating, setIsGenerating] = useState(false);
+
+
+            const getPathAsTitles = useCallback((path) => {
+                const titles = [];
+                if (path.length === 0) return titles;
+
+
+                let currentNode = deliveryFlow[path[0]];
+                if (!currentNode) return path;
+                titles.push(currentNode.title);
+
+
+                for (let i = 1; i < path.length; i++) {
+                    const key = path[i];
+                    if (currentNode.options && currentNode.options[key]) {
+                        currentNode = currentNode.options[key];
+                        titles.push(currentNode.title);
+                    } else {
+                        titles.push(key);
+                    }
+                }
+                return titles;
+            }, []);
+
+
+            const resetFlow = () => {
+                setPath([]);
+                setAiScript(null);
+            };
+
+
+            const stepBack = () => {
+                setPath(prev => prev.slice(0, -1));
+                setAiScript(null);
+            };
+
+
+            const handleOptionSelect = (option) => {
+                setPath(prev => [...prev, option]);
+                setAiScript(null);
+            };
+
+
+            const handleGenerateScript = useCallback(async () => {
+                if (path.length === 0) return;
+                setIsGenerating(true);
+                setAiScript(null);
+                try {
+                    const pathTitles = getPathAsTitles(path);
+                    const script = await generateCommunicationScript(pathTitles.join(' -> '));
+                    setAiScript(script);
+                } catch (error) {
+                    setAiScript('Error generating script: ' + (error.message || String(error)));
+                } finally {
+                    setIsGenerating(false);
+                }
+            }, [path, getPathAsTitles]);
+
+
+            const copyToClipboard = () => {
+                if (aiScript) {
+                    navigator.clipboard.writeText(aiScript);
+                    alert('Script copied to clipboard!');
+                }
+            };
+
+
+            const getCurrentStep = () => {
+                if (path.length === 0) return null;
+                let current = deliveryFlow[path[0]];
+                for (let i = 1; i < path.length; i++) {
+                    if (current && current.options) {
+                        current = current.options[path[i]];
+                    } else {
+                        return null;
+                    }
+                }
+                return current;
+            };
+
+
+            const currentStepData = getCurrentStep();
+            const pathTitles = getPathAsTitles(path);
+
+
+            return (
+                <section id="delivery">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-4">IHD Solution: เครื่องมือแก้ปัญหา</h2>
+                    <p className="text-gray-600 mb-4">เครื่องมือแก้ปัญหาด่วนเพื่อลดเวลาตัดสินใจและข้อผิดพลาดของทีม CS</p>
+
+
+                    {path.length === 0 ? (
+                        <div id="delivery-step-1">
+                            <h3 className="text-xl font-semibold mb-4 text-gray-800">ขั้นตอนที่ 1: เลือกประเภทปัญหาการจัดส่ง</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {Object.entries(deliveryFlow).map(([key, value]) => (
+                                    <button key={key} onClick={() => handleOptionSelect(key)} className="troubleshoot-btn bg-gray-100 text-gray-800 py-3 px-4 rounded-lg font-medium border border-gray-300 w-full text-left hover:bg-indigo-600 hover:text-white transition-all duration-200">
+                                        {value.title}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <div id="delivery-flow-container" className="mt-8 pt-6 border-t">
+                            <h3 className="text-xl font-semibold mb-4 text-indigo-600">{deliveryFlow[path[0]]?.title}</h3>
+                            <div className="flex flex-col space-y-2 mb-4">
+                                <button onClick={resetFlow} className="text-sm text-red-500 hover:text-red-700 font-semibold w-fit p-1 -ml-1">&larr; กลับไปหน้าหลัก</button>
+                                {path.length > 1 && <button onClick={stepBack} className="text-sm text-red-500 hover:text-red-700 font-semibold w-fit p-1 -ml-1">&larr; กลับขั้นตอนก่อนหน้า</button>}
+                            </div>
+                            <div className="text-sm text-gray-700 mb-4 font-semibold">เส้นทางดำเนินการ: <span className="text-gray-700 underline">{pathTitles.join(' → ')}</span></div>
+
+
+                            <div id="dynamic-steps" className="space-y-4">
+                                {currentStepData?.content && <div className="mb-4">{currentStepData.content}</div>}
+                                
+                                {currentStepData?.options && (
+                                    <>
+                                    <h4 className="text-lg font-semibold text-gray-800 mb-3">เลือกการดำเนินการต่อไป:</h4>
+                                    <div className="space-y-3">
+                                        {Object.entries(currentStepData.options).map(([key, value]) => (
+                                            <button key={key} onClick={() => handleOptionSelect(key)} className="troubleshoot-btn bg-indigo-100 text-indigo-700 py-3 px-4 rounded-lg font-medium border border-indigo-300 w-full text-left hover:bg-indigo-200">
+                                                {value.title}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    </>
+                                )}
+                            </div>
+                            
+                            {currentStepData?.isFinal && (
+                                    <button onClick={handleGenerateScript} disabled={isGenerating} className="mt-4 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md w-full disabled:bg-purple-400">
+                                        {isGenerating ? 'Generating...' : '✨ สร้างข้อความสื่อสารอัตโนมัติ'}
+                                    </button>
+                            )}
+
+
+                            {aiScript && (
+                                <div className="bg-blue-50 border border-dashed border-blue-300 p-4 mt-4 rounded-lg">
+                                    <h4 className="font-bold text-blue-800 mb-2">✨ สคริปต์การสื่อสารจาก AI (คัดลอกได้)</h4>
+                                    <textarea value={aiScript} readOnly rows={5} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border text-gray-800 text-sm bg-white"></textarea>
+                                    <button onClick={copyToClipboard} className="mt-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition duration-200">
+                                        คัดลอกข้อความ
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </section>
+            );
+        };
+
+
+
+
+        // Main App Component
+        const App = () => {
+            const [activeTab, setActiveTab] = useState(Tab.Analysis);
+            
+            const renderTabContent = useCallback(() => {
+                switch (activeTab) {
+                    case Tab.Analysis:
+                        return <AnalysisTab />;
+                    case Tab.Delivery:
+                        return <DeliverySolutionTab />;
+                    case Tab.Audit:
+                        return <AuditSupportTab />;
+                    case Tab.Menu:
+                        return <MenuCheckTab />;
+                    case Tab.Extraction:
+                        return <ExtractionTab />;
+                    case Tab.Log:
+                        return <LogsTab />;
+                    default:
+                        return null;
+                }
+            }, [activeTab]);
+
+
+            const tabs = [
+                { id: Tab.Analysis, label: 'Store Development Analysis' },
+                { id: Tab.Delivery, label: 'IHD Solution' },
+                { id: Tab.Audit, label: 'Audit Support' },
+                { id: Tab.Menu, label: 'Menu Cross-Check' },
+                { id: Tab.Extraction, label: 'AI Scan Text' },
+                { id: Tab.Log, label: 'Summary & Logs' },
+            ];
+
+
+            return (
+                <div className="p-4 sm:p-8 bg-slate-50 min-h-screen">
+                    <Header />
+                    <main className="max-w-7xl mx-auto bg-white rounded-xl shadow-2xl p-4 sm:p-8">
+                        <div className="flex flex-wrap border-b border-gray-200 mb-6">
+                            {tabs.map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`tab-button px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-gray-600 hover:text-indigo-600 transition duration-150 ${activeTab === tab.id ? 'active' : ''}`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div id="tab-content">
+                            {renderTabContent()}
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+
+
+
+        // --- Render the App ---
+        const rootElement = document.getElementById('root');
+        if (!rootElement) {
+            throw new Error("Could not find root element to mount to");
+        }
+
+
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(
+            <React.StrictMode>
+                <App />
+            </React.StrictMode>
+        );
+    </script>
+</body>
+</html>
